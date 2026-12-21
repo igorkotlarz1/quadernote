@@ -31,6 +31,16 @@ export interface Review {
   seq?: number;
 }
 
+/** The server takes at most this many answers in one request (PAGE in server/app/srs/api.py). */
+export const SYNC_BATCH = 5000;
+
+/** `items` in consecutive parts of at most `size`: one request's worth each. */
+export function chunk<T>(items: T[], size = SYNC_BATCH): T[][] {
+  const parts: T[][] = [];
+  for (let i = 0; i < items.length; i += size) parts.push(items.slice(i, i + size));
+  return parts;
+}
+
 export interface Settings {
   newPerDay: number;
   retention: number; // share of cards you should still remember when they come back, 0.80–0.97
@@ -123,8 +133,11 @@ export function replay(s: Scheduler, reviews: Review[]): Schedule {
   const sorted = [...reviews].sort((a, b) => a.reviewed_at.localeCompare(b.reviewed_at) || a.id.localeCompare(b.id));
   for (const r of sorted) {
     if (seen.has(r.id)) continue;
-    seen.add(r.id);
     const now = new Date(r.reviewed_at);
+    // An answer whose date does not parse (a broken record from some client) is left out: one bad answer
+    // must not stop the schedule of every card.
+    if (Number.isNaN(now.getTime())) continue;
+    seen.add(r.id);
     const prev = states.get(r.card_id) ?? s.newCard({ now, cardId: r.card_id });
     states.set(r.card_id, s.review({ card: prev, grade: r.rating, now }).card);
     reps.set(r.card_id, (reps.get(r.card_id) ?? 0) + 1);
