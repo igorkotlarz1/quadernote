@@ -139,7 +139,7 @@ export class Reviews {
           this.reviews = [...this.reviews.map((x) => fresh.get(x.id) ?? x), ...rows.filter((x) => !have.has(x.id))];
         }
         this.lastSeq = seq;
-        if (!store.db) this.persistLs(); // without IndexedDB the log lives in memory: this copies it, cursor included
+        if (!store.db) { try { this.persistLs(); } catch { /* keep the in-memory sync moving */ } } // without IndexedDB the log lives in memory: this copies it, cursor included
         cursor = seq;
         got = true;
         more = page.more && page.reviews.length > 0;
