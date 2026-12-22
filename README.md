@@ -266,7 +266,7 @@ Each milestone has a **gate**: one sentence that must be true on a real lesson, 
 | M3.5 | Offline Italian→Polish dictionary from open data | a top-5000 word typed in airplane mode gets a Polish suggestion without the API | ✅ done |
 | M4 | "Opracuj lekcję" through the Claude API | one click instead of the manual prompt; cost of every call logged | ✅ done |
 | M5 | Spaced repetition (FSRS) | the app picks what to review every day | 🟡 in review |
-| M6 | Notebook OCR (vision) + review screen | photo of a page → checked words in the lesson | ⚪ |
+| M6 | Notebook OCR (vision) + review screen | photo of a page → checked words in the lesson | 🟡 in progress |
 | M7 | Voice: speech-to-text + pronunciation score | the app scores the pronunciation of a single word | ⚪ |
 | M8 | Embeddings, semantic search, second user, PL ⇄ EN interface | search by meaning; a second user has separate data and an English UI | ⚪ |
 
@@ -299,7 +299,7 @@ npm ci
 npm run dev                     # http://localhost:5173, /api is proxied to :8000
 npm test                        # unit tests (Vitest)
 npm run e2e                     # gate M1 (Playwright, vite preview)
-npm run e2e:server              # gates M2, M3, M3.5, M4, M5, against an EMPTY compose stack started with LLM_FAKE=true
+npm run e2e:server              # gates M2, M3, M3.5, M4, M5, M6, against an EMPTY compose stack started with LLM_FAKE=true
                                 # (first: docker compose exec api python -m app.lexicon.build --from tests/fixtures/lexicon)
 ```
 

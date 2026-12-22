@@ -1,5 +1,6 @@
 # Changelog
 
+- 2026-12-22 · M6 (in progress): "Zdjęcie zeszytu": a photo of a notebook page is shrunk in the browser, read by Claude (`POST /api/llm/ocr`, Opus 5.5, transcribes only), checked on a review screen and added to the lesson. M5 review fixes: an answer given during a sync is no longer lost; a full page of answers inserts on SQLite too.
 - 2026-11-21 · M5: daily review ("Powtórka") with FSRS on the device: flashcards IT→PL, typing PL→IT with accent check, verb forms; append-only review log synced through `/api/reviews`.
 - 2026-11-20 · M4 done (#8); M7 to-do: STT candidates for a CPU eval, "Q&A" from own recordings, cached lector voice.
 - 2026-11-19 · M4: "Opracuj lekcję" and "Oceń tydzień" in one click through the Claude API (Haiku 5.5 / Sonnet 5.5, structured outputs), every call logged in `llm_calls` with tokens and estimated cost, "Koszty Claude" in the app; manual prompts kept as a fallback.

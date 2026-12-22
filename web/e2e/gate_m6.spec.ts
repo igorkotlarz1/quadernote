@@ -87,7 +87,7 @@ test("a photo of the page becomes checked words at the end of the lesson, and th
   const known = rows.filter({ has: page.locator(".ocrflag.dup") });
   await expect(known).toHaveCount(2);
   await expect(page.locator("[data-testid=ocr-row] .ocrflag.dup")).toHaveText(["już w lekcji", "już w lekcji"]);
-  await expect(known.locator("input.it")).toHaveValues(["ciao", "buongiorno"]);
+  expect(await known.locator("input.it").evaluateAll((els) => (els as HTMLInputElement[]).map((e) => e.value))).toEqual(["ciao", "buongiorno"]);
   expect(await known.locator("input[type=checkbox]").evaluateAll((els) => (els as HTMLInputElement[]).map((e) => e.checked))).toEqual([false, false]);
   await expect(page.locator("#ocr-count")).toHaveText("Do dodania: 1");
   await page.locator("#ocr-add").click();
