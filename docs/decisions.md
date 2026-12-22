@@ -40,3 +40,13 @@ napisane (włoski tekst, tłumaczenie tylko jeśli jest w zeszycie), z oceną pe
 Wybór: B. Wymyślone tłumaczenia trafiałyby do lekcji jako fakty; poprawianie i uzupełnianie tłumaczeń już robi
 „Opracuj lekcję” z M4, na życzenie użytkownika, po widzeniu wyniku.
 Konsekwencje / kiedy wrócić: brak; kolejny krok (M4) jest osobnym kliknięciem.
+
+## 2026-12-22 M6: prompt OCR po angielsku, limit zdjęcia 7 MB po dekodowaniu
+
+Kontekst: prompty lekcji i tygodnia są po polsku, bo ich tekst trafia do ucznia. Odpowiedź OCR to tylko przepisany tekst
+ze strony. Limit API to 10 MB obrazu w base64 (sprawdzone w dokumentacji Claude API 2026-12-22); 8 MB po dekodowaniu to
+ok. 10,7 MB w base64, więc serwer mógłby przepuścić zdjęcie, które API odrzuci.
+Wybór: prompt OCR zostaje po angielsku (instrukcje „nie poprawiaj, nie tłumacz” są tam precyzyjniejsze i nic z niego nie
+trafia do ucznia); serwer odrzuca obraz powyżej 7 MB po dekodowaniu (ok. 9,3 MB w base64). Przeglądarka i tak wysyła
+kopię poniżej 1 MB.
+Konsekwencje / kiedy wrócić: jeśli odczyt pisma okaże się słaby, sprawdzić najpierw granicę 2000 px (wpis wyżej), dopiero potem prompt.

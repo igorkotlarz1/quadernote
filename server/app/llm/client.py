@@ -137,7 +137,7 @@ def call[T: BaseModel](
         details = getattr(resp, "stop_details", None)
         row.error = f"refusal: {getattr(details, 'category', None)}"
         _save(db, row, started)
-        raise LlmError(502, "Claude odmówił odpowiedzi na tę lekcję")
+        raise LlmError(502, "Claude odmówił odpowiedzi")
     if resp.stop_reason == "max_tokens":
         row.error = "max_tokens"
         _save(db, row, started)

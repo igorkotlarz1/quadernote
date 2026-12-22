@@ -104,7 +104,7 @@ export function Ocr({ llm, busy, onStart, onDone }: { llm: LlmStatus | null; bus
                   {items.map((x, i) => {
                     const dup = inLesson(s.cur, x.it); // "już w lekcji" follows the text also after a correction
                     return (
-                      <div className={"ocrrow" + (dup ? " dup" : "")} id="ocr-row" key={x.id}>
+                      <div className={"ocrrow" + (dup ? " dup" : "")} data-testid="ocr-row" key={x.id}>
                         <input type="checkbox" checked={x.selected} onChange={(ev) => edit(x.id, { selected: ev.currentTarget.checked })}
                           aria-label={`Dodaj „${x.it}” do lekcji`} />
                         <label className="field f-it"><span>italiano</span>

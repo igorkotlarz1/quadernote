@@ -121,8 +121,8 @@ describe("requestOcr", () => {
   });
 
   it("keeps the server's own Polish message when it sent one", async () => {
-    reply = () => json({ detail: "Obraz jest za duży (limit 8 MB): zmniejsz zdjęcie" }, 413);
-    await expect(requestOcr(image)).rejects.toThrow("Obraz jest za duży (limit 8 MB)");
+    reply = () => json({ detail: "Obraz jest za duży (limit 7 MB): zmniejsz zdjęcie" }, 413);
+    await expect(requestOcr(image)).rejects.toThrow("Obraz jest za duży (limit 7 MB)");
   });
 
   it("passes on the server's own Polish message for other errors, and says when there is no server", async () => {

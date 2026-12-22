@@ -22,7 +22,7 @@ Client = Annotated[Any, Depends(get_client)]
 # /ocr (M6): the image types the API takes, how big the decoded photo may be, and how long one request may
 # last (reading a photo takes longer than a text call; the client's own default stays for the other calls).
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_IMAGE_BYTES = 7 * 1024 * 1024  # as base64 that is ~9.3 MB: under the API's 10 MB per image
 OCR_TIMEOUT = 300.0
 
 

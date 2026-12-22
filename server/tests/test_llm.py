@@ -301,7 +301,7 @@ def test_ocr_image_too_large(client):
     at_limit = client.post("/api/llm/ocr", json=photo(MAX_IMAGE_BYTES))
     assert at_limit.status_code == 200  # the limit itself is fine
     r = client.post("/api/llm/ocr", json=photo(MAX_IMAGE_BYTES + 1))
-    assert r.status_code == 413 and "8 MB" in r.json()["detail"]
+    assert r.status_code == 413 and "7 MB" in r.json()["detail"]
     assert len(client.get("/api/llm/status").json()["calls"]) == 1  # only the photo within the limit was sent
 
 

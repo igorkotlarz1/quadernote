@@ -57,7 +57,7 @@ test("a photo of the page becomes checked words at the end of the lesson, and th
   expect(image.data.length).toBeGreaterThan(500);
 
   // The check screen: three lines, each ticked, the one the model is not sure about is marked.
-  const rows = page.locator("#ocr-row");
+  const rows = page.getByTestId("ocr-row");
   await expect(rows).toHaveCount(3, { timeout: 15_000 });
   await expect(page.locator("#ocr-count")).toHaveText("Do dodania: 3");
   const unsure = rows.filter({ has: page.locator(".ocrflag.low") });
@@ -86,7 +86,7 @@ test("a photo of the page becomes checked words at the end of the lesson, and th
   await expect(rows).toHaveCount(3, { timeout: 15_000 });
   const known = rows.filter({ has: page.locator(".ocrflag.dup") });
   await expect(known).toHaveCount(2);
-  await expect(page.locator("#ocr-row .ocrflag.dup")).toHaveText(["już w lekcji", "już w lekcji"]);
+  await expect(page.locator("[data-testid=ocr-row] .ocrflag.dup")).toHaveText(["już w lekcji", "już w lekcji"]);
   await expect(known.locator("input.it")).toHaveValues(["ciao", "buongiorno"]);
   expect(await known.locator("input[type=checkbox]").evaluateAll((els) => (els as HTMLInputElement[]).map((e) => e.checked))).toEqual([false, false]);
   await expect(page.locator("#ocr-count")).toHaveText("Do dodania: 1");
