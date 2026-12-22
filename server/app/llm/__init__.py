@@ -5,5 +5,5 @@
 - cost.py     price list and cost of one call
 - client.py   one call: request, checks, cost, a row in llm_calls
 - fake.py     a deterministic stand-in for tests and CI (LLM_FAKE=1), never used with a real key
-- api.py      /api/llm/{status,lesson,week}
+- api.py      /api/llm/{status,lesson,week,ocr}
 """

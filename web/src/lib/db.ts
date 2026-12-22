@@ -96,6 +96,18 @@ export async function saveSynced(db: QuadernoDB, synced: Synced): Promise<void> 
   await db.meta.put({ key: "synced", value: { ...synced } });
 }
 
+/**
+ * Store answers fetched from the server (M5) together with the cursor after them, in one transaction: the cursor
+ * never ends up past answers that were not written, and a write that fails moves neither. Errors are not caught
+ * here: the caller keeps the old cursor and fetches the page again.
+ */
+export async function saveReviews(db: QuadernoDB, rows: Review[], lastSeq: number): Promise<void> {
+  await db.transaction("rw", db.reviews, db.meta, async () => {
+    if (rows.length) await db.reviews.bulkPut(rows.map((r) => ({ ...r })));
+    await db.meta.put({ key: "srs_last_seq", value: lastSeq });
+  });
+}
+
 export async function saveServerSeen(db: QuadernoDB): Promise<void> {
   await db.meta.put({ key: "server_seen", value: true });
 }

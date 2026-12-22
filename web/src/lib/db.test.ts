@@ -1,8 +1,18 @@
 // IndexedDB layer (M3). fake-indexeddb gives Node an in-memory IndexedDB, so Dexie runs as in a browser.
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
-import { LEGACY_STATE_KEY, LEGACY_SYNC_KEY, loadAll, QuadernoDB, saveServerSeen, saveState, saveSynced } from "./db";
+import {
+  LEGACY_STATE_KEY,
+  LEGACY_SYNC_KEY,
+  loadAll,
+  QuadernoDB,
+  saveReviews,
+  saveServerSeen,
+  saveState,
+  saveSynced,
+} from "./db";
 import { emptyState, newEntry, newLesson } from "./model";
+import type { Review } from "./srs";
 import type { State } from "./types";
 
 let n = 0;
@@ -11,6 +21,7 @@ const fresh = () => (db = new QuadernoDB(`test-${n++}`));
 afterEach(async () => { await db.delete(); });
 
 const legacy = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null });
+const answer = (id: string, seq: number): Review => ({ id, card_id: "e1:itpl", rating: 3, reviewed_at: "2026-11-21T20:00:00.000Z", mode: "flash", seq });
 
 function sample(): State {
   const s = emptyState();
@@ -70,5 +81,22 @@ describe("IndexedDB storage", () => {
     const r = await loadAll(db, null);
     expect(r.synced).toEqual({ a: "2026-11-19T10:00:00Z" });
     expect(r.serverSeen).toBe(true);
+  });
+
+  it("stores fetched answers together with the cursor after them", async () => {
+    const d = fresh();
+    await saveReviews(d, [answer("a", 1), answer("b", 2)], 2);
+    expect((await d.reviews.toArray()).map((r) => r.id)).toEqual(["a", "b"]);
+    expect((await d.meta.get("srs_last_seq"))?.value).toBe(2);
+  });
+
+  it("does not move the cursor when an answer cannot be written", async () => {
+    const d = fresh();
+    await saveReviews(d, [], 3);
+    // A row IndexedDB cannot clone (a function inside it): the write fails, and the transaction as a whole.
+    const broken = { ...answer("x", 4), bogus: () => 1 } as unknown as Review;
+    await expect(saveReviews(d, [broken], 4)).rejects.toThrow();
+    expect((await d.meta.get("srs_last_seq"))?.value).toBe(3);
+    expect(await d.reviews.count()).toBe(0);
   });
 });

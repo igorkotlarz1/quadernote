@@ -3,14 +3,15 @@
 // The schedule is recomputed from the whole log after every change (lib/srs.ts); for a personal log of
 // a few thousand answers that takes milliseconds.
 import { useSyncExternalStore } from "react";
+import { saveReviews } from "./db";
 import { store } from "./store";
-import { buildCards, DEFAULT_SETTINGS, replay, scheduler, type Card, type Review, type Schedule, type Settings } from "./srs";
+import { buildCards, chunk, DEFAULT_SETTINGS, replay, scheduler, type Card, type Review, type Schedule, type Settings } from "./srs";
 import { uid } from "./text";
 
 const LS_KEY = "quaderno.reviews.v1"; // only where IndexedDB is blocked
 const SYNC_EVERY_MS = 60_000;
 
-class Reviews {
+export class Reviews {
   reviews: Review[] = [];
   settings: Settings = { ...DEFAULT_SETTINGS };
   sched: Schedule = { states: new Map(), reps: new Map() };
@@ -58,11 +59,14 @@ class Reviews {
     this.sched = replay(await scheduler(this.settings.retention), this.reviews);
   }
 
-  /** Save one answer. It counts at once; the server gets it on the next sync. */
+  /** Save one answer. It counts at once; the server gets it on the next sync.
+   * Rejects when the answer could not be stored (IndexedDB or localStorage full): it is then not in the log
+   * either, so the caller can tell the user instead of moving on to the next card. */
   async answer(card: Card, rating: Review["rating"], extra: { answer?: string | null; duration_ms?: number } = {}) {
     const r: Review = { id: uid(), card_id: card.id, rating, reviewed_at: new Date().toISOString(), mode: card.mode, answer: extra.answer ?? null, duration_ms: Math.max(0, Math.round(extra.duration_ms ?? 0)) };
     this.reviews.push(r);
-    await this.persist([r]);
+    try { await this.persist([r]); }
+    catch (e) { this.reviews = this.reviews.filter((x) => x !== r); throw e; }
     await this.recompute();
     this.emit();
     void this.syncNow();
@@ -72,7 +76,7 @@ class Reviews {
   async saveSettings(next: Partial<Settings>) {
     this.settings = { ...this.settings, ...next };
     if (store.db) await store.db.meta.put({ key: "srs_settings", value: { ...this.settings } }).catch(() => {});
-    else this.persistLs();
+    else try { this.persistLs(); } catch { /* full: the setting holds for this session */ }
     await this.recompute();
     this.emit();
   }
@@ -82,13 +86,15 @@ class Reviews {
     return this.reviews.filter((r) => r.seq === undefined).length;
   }
 
+  /** Write answers to this device. Errors are left to the caller: an answer that was not stored must not count. */
   private async persist(rows: Review[]) {
-    if (store.db) { await store.db.reviews.bulkPut(rows.map((r) => ({ ...r }))).catch(() => {}); return; }
+    if (store.db) { await store.db.reviews.bulkPut(rows.map((r) => ({ ...r }))); return; }
     this.persistLs();
   }
 
   private persistLs() {
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ reviews: this.reviews, settings: this.settings, lastSeq: this.lastSeq })); } catch { /* full */ }
+    // Throws when localStorage is full or blocked, like a failed IndexedDB write does.
+    localStorage.setItem(LS_KEY, JSON.stringify({ reviews: this.reviews, settings: this.settings, lastSeq: this.lastSeq }));
   }
 
   /** Send our new answers, then fetch everything newer than what we have. Quiet when there is no server. */
@@ -97,32 +103,48 @@ class Reviews {
     this.busy = true;
     try {
       const unsent = this.reviews.filter((r) => r.seq === undefined);
-      if (unsent.length) {
-        const res = await fetch("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviews: unsent.map(({ seq: _s, ...r }) => r) }) });
+      // The server takes at most SYNC_BATCH answers in one request; more go in several.
+      for (const batch of chunk(unsent)) {
+        const res = await fetch("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviews: batch.map(({ seq: _s, ...r }) => r) }) });
         if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return;
       }
       let more = true;
-      const byId = new Map(this.reviews.map((r) => [r.id, r] as const));
-      const changed: Review[] = [];
+      let got = false;
+      let cursor = this.lastSeq;
       while (more) {
-        const res = await fetch(`/api/reviews?after=${this.lastSeq}`);
-        if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return;
+        const res = await fetch(`/api/reviews?after=${cursor}`);
+        if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) break;
         const page = (await res.json()) as { reviews: Review[]; more: boolean };
+        // The page as it enters the log: other devices' answers, and our own with the seq the server gave them.
+        const byId = new Map(this.reviews.map((r) => [r.id, r] as const));
+        const rows: Review[] = [];
+        let seq = cursor;
         for (const r of page.reviews) {
+          seq = Math.max(seq, r.seq ?? 0);
           const mine = byId.get(r.id);
-          if (mine) { if (mine.seq === undefined) { mine.seq = r.seq; changed.push(mine); } }
-          else { byId.set(r.id, r); this.reviews.push(r); changed.push(r); }
-          this.lastSeq = Math.max(this.lastSeq, r.seq ?? 0);
+          if (mine && mine.seq !== undefined) continue;
+          const row = mine ? { ...mine, seq: r.seq } : r;
+          byId.set(r.id, row);
+          rows.push(row);
         }
+        // Stored page by page, the cursor in the same write. A page that is not written is fetched again from
+        // the old cursor: nothing already fetched is lost behind a cursor that moved on, and a page that fails
+        // to arrive (the `break` above) does not undo the pages before it.
+        if (store.db && (rows.length || seq !== cursor)) await saveReviews(store.db, rows, seq);
+        if (rows.length) {
+          // Merged into the log as it is now, not copied from `byId`: an answer given while the page was being
+          // written is in this.reviews already and must stay there.
+          const fresh = new Map(rows.map((x) => [x.id, x] as const));
+          const have = new Set(this.reviews.map((x) => x.id));
+          this.reviews = [...this.reviews.map((x) => fresh.get(x.id) ?? x), ...rows.filter((x) => !have.has(x.id))];
+        }
+        this.lastSeq = seq;
+        if (!store.db) { try { this.persistLs(); } catch { /* keep the in-memory sync moving */ } } // without IndexedDB the log lives in memory: this copies it, cursor included
+        cursor = seq;
+        got = true;
         more = page.more && page.reviews.length > 0;
       }
-      if (changed.length) {
-        await this.persist(changed);
-        await this.recompute();
-        this.emit();
-      }
-      if (store.db) await store.db.meta.put({ key: "srs_last_seq", value: this.lastSeq }).catch(() => {});
-      else this.persistLs();
+      if (got) { await this.recompute(); this.emit(); }
     } catch {
       /* offline or no server: the answers wait in IndexedDB */
     } finally {

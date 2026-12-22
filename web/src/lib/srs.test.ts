@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyState, newEntry, newLesson, newVerb } from "./model";
-import { buildCards, check, DEFAULT_SETTINGS, ratingFor, replay, scheduler, todayQueue, verbAsk, type Review } from "./srs";
+import { buildCards, check, chunk, DEFAULT_SETTINGS, ratingFor, replay, scheduler, SYNC_BATCH, todayQueue, verbAsk, type Review } from "./srs";
 import type { State } from "./types";
 
 // Made-up lesson data only (public repo).
@@ -48,6 +48,34 @@ describe("check", () => {
     expect(check("", "perché")).toBe("wrong");
     expect(check("il cane", "la casa")).toBe("wrong");
     expect([ratingFor("ok"), ratingFor("accent"), ratingFor("wrong")]).toEqual([3, 2, 1]);
+  });
+});
+
+describe("chunk", () => {
+  it("splits the queue into requests of at most SYNC_BATCH answers, keeping the order", () => {
+    expect(chunk([])).toEqual([]);
+    expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+    const queue = Array.from({ length: 2 * SYNC_BATCH + 1 }, (_, i) => i);
+    const parts = chunk(queue);
+    expect(parts.map((p) => p.length)).toEqual([SYNC_BATCH, SYNC_BATCH, 1]);
+    expect(parts.flat()).toEqual(queue);
+  });
+});
+
+describe("replay", () => {
+  const settings = { ...DEFAULT_SETTINGS, newPerDay: 10 };
+  const day1 = new Date(2026, 10, 21, 20, 0);
+
+  it("leaves out an answer whose date does not parse, and schedules the others", async () => {
+    const cards = buildCards(state());
+    const t = day1.toISOString();
+    const log = [rev(cards[0].id, 3, t), rev(cards[1].id, 3, "wczoraj wieczorem"), rev(cards[2].id, 1, t)];
+    const sched = replay(await scheduler(0.9), log);
+    expect(sched.reps.get(cards[0].id)).toBe(1);
+    expect(sched.reps.has(cards[1].id)).toBe(false);
+    expect(sched.reps.get(cards[2].id)).toBe(1);
+    // It does not use up one of today's new cards either.
+    expect(todayQueue(cards, sched, log, day1, settings).newToday).toBe(2);
   });
 });
 

@@ -1,6 +1,7 @@
-"""Instructions for Claude, in Polish like the rest of the learner-facing text. Ported from
-web/src/lib/prompts.ts (the manual flow keeps those). The system prompts never change between calls;
-the lesson or week data goes in the user message."""
+"""Instructions for Claude. The lesson and week prompts are in Polish like the rest of the learner-facing text \
+(their prose reaches the learner); they were ported from web/src/lib/prompts.ts (the manual flow keeps those). \
+The OCR prompt is in English: its answer is only text transcribed from the page. The system prompts never \
+change between calls; the lesson or week data goes in the user message."""
 
 import json
 from typing import Any
@@ -37,6 +38,36 @@ Zasady:
 - "progress" to procent drogi od obecnego poziomu do następnego (0–100); może też spaść, jeśli dane tego wymagają.
 - Pisz po polsku, do ucznia (na „ty”), konkretnie, z przykładami z jego słówek. "summary_pl": 2–3 zdania; "can_do": 3–5 punktów; \
 "gaps": 2–4 punkty; "next_week": 2–4 konkretne zadania; "evidence": ile słów, zdań i czasowników z tego tygodnia wziąłeś pod uwagę."""
+
+
+# M6: a photo of a notebook page. OCR only transcribes: no translating, no correcting, nothing added
+# (docs/decisions.md). "Opracuj lekcję" above corrects and translates later, on request, after a review.
+OCR_SYSTEM = """You transcribe pages of a handwritten Italian vocabulary notebook. The user is a Polish learner of \
+Italian (level A1) who writes down words and phrases during conversation lessons. You get one photo of a page. \
+Your only job is to write down what is on the page: no correcting, no translating, no adding.
+
+Return "rows": one row for each Italian word or phrase written on the page, in reading order (top to bottom, \
+left to right).
+- "it": the Italian word or phrase exactly as it is written, letter for letter. Keep missing or wrong accents, \
+typos and capitalization as they are ("perche" stays "perche", "caffe'" stays "caffe'"). Never correct, \
+normalize or complete a word.
+- "pl": the Polish translation, only when it is written on the page next to that word or phrase, copied exactly \
+as written. Otherwise null. Never translate yourself.
+- "kind": "word" for a single word (with its article when it is written, e.g. "la casa") or a short expression; \
+"phrase" for a sentence or several words.
+- "confidence": "high" only when you are sure of every letter of "it"; "low" when the handwriting is hard to \
+read, a letter or accent is doubtful, or the text does not look like Italian.
+
+Rules:
+- Write down only what is actually on the page. Never add words from memory, from a dictionary or from what the \
+lesson was about.
+- Leave out dates, page numbers, headings and notes that are not Italian vocabulary. A Polish word with no \
+Italian word or phrase written for it is left out too.
+- Do not guess: for a word that is hard to read, write only the letters you can actually see and set \
+"confidence" to "low". A word of which nothing is legible is left out.
+- At most 150 rows. When there is no Italian vocabulary on the page, "rows" is an empty list."""
+
+OCR_MESSAGE = "Transcribe the Italian vocabulary written on this page."
 
 
 def needs_check(verb: dict[str, Any]) -> bool:

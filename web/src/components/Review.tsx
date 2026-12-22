@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useReviews } from "../lib/reviews";
 import { check, RATING_LABEL, ratingFor, todayQueue, verbAsk, type Card } from "../lib/srs";
 import { useStore } from "../lib/store";
 import { fixBacktick, plw } from "../lib/text";
+import { useToast } from "./ui";
 
 const fmtNext = (d: Date) =>
   d.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
@@ -11,14 +12,27 @@ const fmtNext = (d: Date) =>
 export function Review() {
   useStore(); // re-render when lessons change: new words become new cards
   const r = useReviews();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [cardId, setCardId] = useState<string | null>(null);
   const [shown, setShown] = useState(false); // flashcard flipped
   const [typed, setTyped] = useState("");
   const [result, setResult] = useState<ReturnType<typeof check> | null>(null);
   const [done, setDone] = useState(0); // answered in this session
+  const [saving, setSaving] = useState(false); // an answer is being written to this device
+  const inFlight = useRef(false); // ... and only one at a time
+  const [, setTick] = useState(0); // re-render so the queue is "what is due today" again
   const started = useRef(0);
   const input = useRef<HTMLInputElement>(null);
+
+  // The queue is computed when this renders. A page left open over midnight would keep showing yesterday's
+  // until something else rendered, so the clock gets a say: on coming back to the page, and once a minute.
+  useEffect(() => {
+    const refresh = () => setTick((n) => n + 1);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
+    return () => { document.removeEventListener("visibilitychange", refresh); clearInterval(timer); };
+  }, []);
 
   if (!r.ready) return null;
   const cards = r.allCards();
@@ -42,9 +56,22 @@ export function Review() {
   }
   function start() { setOpen(true); setDone(0); show(pickNext()); }
 
+  /** Store one answer; says whether it was stored. Only then does the card count as answered. */
   async function rate(c: Card, rating: 1 | 2 | 3 | 4, answer?: string) {
-    await r.answer(c, rating, { answer: answer ?? null, duration_ms: Date.now() - started.current });
-    setDone((n) => n + 1);
+    if (inFlight.current) return false;
+    inFlight.current = true; // before any await: a second click comes before React has disabled the buttons
+    setSaving(true);
+    try {
+      await r.answer(c, rating, { answer: answer ?? null, duration_ms: Date.now() - started.current });
+      setDone((n) => n + 1);
+      return true;
+    } catch {
+      toast("Nie udało się zapisać odpowiedzi. Spróbuj jeszcze raz.");
+      return false;
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
   }
   /** After an answer the queue is recomputed (a "Znowu" card comes back later today); take the next one. */
   function next() {
@@ -58,10 +85,10 @@ export function Review() {
   const expected = card ? (verb ? verb.answer : card.answer) : "";
 
   async function submitTyped() {
-    if (!card || result) return;
+    if (!card || result || inFlight.current) return;
     const res = check(typed, expected);
     setResult(res);
-    await rate(card, ratingFor(res), typed);
+    if (!(await rate(card, ratingFor(res), typed))) setResult(null); // not stored: the answer can be checked again
   }
 
   return (
@@ -104,8 +131,8 @@ export function Review() {
               <div className="ranswer" id="review-answer">{card.answer}</div>
               <div className="rrate" role="group" aria-label="Jak poszło?">
                 {([1, 2, 3, 4] as const).map((g) => (
-                  <button key={g} type="button" id={`rate-${g}`} className={g === 3 ? "primary" : ""}
-                    onClick={async () => { await rate(card, g); next(); }}>{RATING_LABEL[g]}</button>
+                  <button key={g} type="button" id={`rate-${g}`} className={g === 3 ? "primary" : ""} disabled={saving}
+                    onClick={async () => { if (await rate(card, g)) next(); }}>{RATING_LABEL[g]}</button>
                 ))}
               </div>
             </>
@@ -122,13 +149,13 @@ export function Review() {
                     setTyped(fixed ? fixed.value : el.value);
                   }} />
               </label>
-              {!result && <button type="submit" className="primary" id="review-check">Sprawdź</button>}
+              {!result && <button type="submit" className="primary" id="review-check" disabled={saving}>Sprawdź</button>}
               {result && (
                 <>
                   <p className={"rresult " + result} id="review-result" role="status">
                     {result === "ok" ? "Dobrze!" : result === "accent" ? <>Prawie: akcent. Poprawnie: <b>{expected}</b></> : <>Poprawnie: <b>{expected}</b></>}
                   </p>
-                  <button type="submit" className="primary" id="review-next">Dalej</button>
+                  <button type="submit" className="primary" id="review-next" disabled={saving}>Dalej</button>
                 </>
               )}
             </form>

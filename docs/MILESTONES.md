@@ -11,7 +11,7 @@ Status: `todo` · `in progress` · `done (date, PR)`.
 | M3.5 | Offline Italian→Polish dictionary from open data (frequency list + Morph-it! + Wikisłownik) in Postgres, top ~5000 lemmas in IndexedDB; suggestions under a row, "Uzupełnij ze słownika", credits in the app and README | a word from the top 5000 typed in airplane mode gets a Polish suggestion without the API; the prompt for Claude only carries what the dictionary does not know | done (2026-11-19, #7) |
 | M4 | "Opracuj lekcję" via Claude API: accents, NULLs, pos/lemma, only verbs marked "do sprawdzenia"; weekly level via API; `llm_calls` table | one click instead of the manual prompt; cost of every call in the log | done (2026-11-19, #8) |
 | M5 | FSRS reviews: an append-only `reviews` log replayed on the device (no `srs_cards` table, see docs/log/m5.md), 3 exercise types (flashcard IT→PL, typing PL→IT, verb forms) | the app picks what to review every day | in progress |
-| M6 | Notebook OCR (Opus vision) + review screen + merge | photo of a page → checked words in the lesson | todo |
+| M6 | Notebook OCR (Opus vision) + review screen + merge | photo of a page → checked words in the lesson | in progress (code and fake-API gate done; real photo from the runbook not tried, see docs/runbook/m6.md) |
 | M7 | Voice: local STT on CPU (model picked by a small eval, see below), "repeat after me" pronunciation score, a lector voice for words and sentences, "Q&A" from my own recorded answers | the app scores the pronunciation of a single word | todo |
 | M8 | Embeddings (bge-m3, pgvector), semantic search, accounts (second user), interface language switch PL ⇄ EN for a wider audience | semantic search works; a second user has separate data and can use the app in English | todo |
 

@@ -6,9 +6,10 @@ import { exportAll, filled, importJson, newEntry, parseNotes, verbsOf } from "..
 import { lessonPrompt, weekPrompt } from "../lib/prompts";
 import { useStore } from "../lib/store";
 import { clean, fmtDay, plw, today } from "../lib/text";
+import { Ocr, type Busy } from "./Ocr";
 import { copyText, useToast } from "./ui";
 
-/** Four folded "index tabs": LLM prompt, weekly level, paste old notes, export/import. */
+/** Folded "index tabs": offline dictionary, Claude, weekly level, paste old notes, photo of the notebook, export/import. */
 export const Tools = forwardRef<HTMLDetailsElement, { onLevelImported: () => void }>(function Tools({ onLevelImported }, weekRef) {
   const s = useStore();
   const toast = useToast();
@@ -35,7 +36,7 @@ export const Tools = forwardRef<HTMLDetailsElement, { onLevelImported: () => voi
 
   // M4: one click through the server. `llm` is null without a server; `enabled` is false without an API key.
   const [llm, setLlm] = useState<LlmStatus | null>(null);
-  const [busy, setBusy] = useState<"lesson" | "week" | null>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const refreshLlm = useCallback(() => { void llmStatus().then(setLlm); }, []);
   useEffect(refreshLlm, [refreshLlm]);
 
@@ -181,6 +182,8 @@ export const Tools = forwardRef<HTMLDetailsElement, { onLevelImported: () => voi
         </div>
       </details>
 
+      <Ocr llm={llm} busy={busy} onStart={() => setBusy("ocr")} onDone={() => { setBusy(null); refreshLlm(); }} />
+
       <details className="tool" id="t-export" onToggle={refreshExport}>
         <summary><b>Eksport i import</b><small>Kopia JSON po każdej lekcji</small></summary>
         <div className="body">
@@ -209,7 +212,7 @@ export const Tools = forwardRef<HTMLDetailsElement, { onLevelImported: () => voi
   );
 });
 
-const PURPOSE = { lesson: "lekcja", week: "ocena tygodnia" } as const;
+const PURPOSE = { lesson: "lekcja", week: "ocena tygodnia", ocr: "Zdjęcie zeszytu" } as const;
 
 /** What the Claude API has cost so far, and the last calls (from the server's llm_calls table). */
 function Costs({ llm }: { llm: LlmStatus }) {

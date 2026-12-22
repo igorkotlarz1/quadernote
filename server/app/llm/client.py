@@ -4,7 +4,7 @@ and a row in llm_calls (also when it fails)."""
 import time
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 
 import anthropic
 from pydantic import BaseModel, ValidationError
@@ -28,6 +28,13 @@ class LlmError(Exception):
         super().__init__(message)
         self.status_code = status_code
         self.message = message
+
+
+class Image(NamedTuple):
+    """A photo sent along with the message: the API's media type and the base64 data (no "data:" prefix)."""
+
+    media_type: str
+    data: str
 
 
 @lru_cache(maxsize=1)
@@ -66,8 +73,13 @@ def call[T: BaseModel](
     out: type[T],
     effort: str,
     lesson_id: str | None = None,
+    image: Image | None = None,
+    timeout: float | None = None,
 ) -> T:
-    """Ask Claude for an answer shaped like `out`. Every call is logged, successful or not."""
+    """Ask Claude for an answer shaped like `out`. Every call is logged, successful or not.
+
+    With `image`, the user message is a list of blocks: the photo first, then the text. `timeout` (seconds)
+    overrides the client's default for this one request; without it the client's default stays."""
     row = LlmCall(
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         purpose=purpose,
@@ -76,13 +88,24 @@ def call[T: BaseModel](
         status="error",
     )
     started = time.monotonic()
+    content: str | list[dict[str, Any]] = message
+    if image is not None:
+        content = [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": image.media_type, "data": image.data},
+            },
+            {"type": "text", "text": message},
+        ]
     params: dict[str, Any] = {
         "model": model,
         "max_tokens": 16000,
         "system": system,
-        "messages": [{"role": "user", "content": message}],
+        "messages": [{"role": "user", "content": content}],
         "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": json_schema(out)}},
     }
+    if timeout is not None:
+        params["timeout"] = timeout
     try:
         if model in WITH_FALLBACK:
             resp = client.beta.messages.create(**params, betas=[FALLBACK_BETA], fallbacks="default")
@@ -114,7 +137,7 @@ def call[T: BaseModel](
         details = getattr(resp, "stop_details", None)
         row.error = f"refusal: {getattr(details, 'category', None)}"
         _save(db, row, started)
-        raise LlmError(502, "Claude odmówił odpowiedzi na tę lekcję")
+        raise LlmError(502, "Claude odmówił odpowiedzi")
     if resp.stop_reason == "max_tokens":
         row.error = "max_tokens"
         _save(db, row, started)
