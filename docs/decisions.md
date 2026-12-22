@@ -19,7 +19,7 @@ odtwarzanie przekroczy ~0,5 s przy kilkunastu tysiącach odpowiedzi.
 Kontekst: MILESTONES.md zna tylko `todo · in progress · done`. Kod M5 jest w `main`, bramka automatyczna przechodzi,
 ale krok z runbooka na prawdziwym telefonie („za kilka dni aplikacja sama wybiera karty”) nie został potwierdzony.
 Opcje: A) oznaczyć `done`, bo PR scalony; B) zostawić `in progress` z dopiskiem, czego brakuje.
-Wybór: B. „Done when” M5 to zachowanie widziane na realnej lekcji, nie sam факт scalenia.
+Wybór: B. „Done when” M5 to zachowanie widziane na realnej lekcji, nie sam fakt scalenia.
 Konsekwencje / kiedy wrócić: zmienić na `done (data, #10)` po przejściu kroku 3 runbooka `docs/runbook/m5.md`.
 
 ## 2026-12-21 M6: zdjęcie zmniejszane w przeglądarce, nie na serwerze

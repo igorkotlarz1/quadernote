@@ -131,7 +131,13 @@ export class Reviews {
         // the old cursor: nothing already fetched is lost behind a cursor that moved on, and a page that fails
         // to arrive (the `break` above) does not undo the pages before it.
         if (store.db && (rows.length || seq !== cursor)) await saveReviews(store.db, rows, seq);
-        if (rows.length) this.reviews = [...byId.values()];
+        if (rows.length) {
+          // Merged into the log as it is now, not copied from `byId`: an answer given while the page was being
+          // written is in this.reviews already and must stay there.
+          const fresh = new Map(rows.map((x) => [x.id, x] as const));
+          const have = new Set(this.reviews.map((x) => x.id));
+          this.reviews = [...this.reviews.map((x) => fresh.get(x.id) ?? x), ...rows.filter((x) => !have.has(x.id))];
+        }
         this.lastSeq = seq;
         if (!store.db) this.persistLs(); // without IndexedDB the log lives in memory: this copies it, cursor included
         cursor = seq;

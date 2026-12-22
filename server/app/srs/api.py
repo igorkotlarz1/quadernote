@@ -18,6 +18,8 @@ Db = Annotated[Session, Depends(get_session)]
 
 PAGE = 5000
 
+INSERT_SLICE = 1000
+
 
 class ReviewIn(BaseModel):
     id: str = Field(min_length=1, max_length=64)
@@ -84,8 +86,11 @@ def post_reviews(body: ReviewsIn, db: Db) -> dict:
         # INSERT would fail on the unique id; in the words of the database in use (app/db.py picks it by URL).
         # The insert says itself what it stored: rowcount is not filled in by every driver.
         insert = postgresql.insert if db.get_bind().dialect.name == "postgresql" else sqlite.insert
-        stmt = insert(Review).values([r.model_dump() for r in fresh.values()])
-        stmt = stmt.on_conflict_do_nothing(index_elements=["id"]).returning(Review.id)
-        stored = len(db.execute(stmt).scalars().all())
+        # In slices: one INSERT of PAGE rows has more bound parameters than SQLite allows (32766 by default).
+        rows = [r.model_dump() for r in fresh.values()]
+        for i in range(0, len(rows), INSERT_SLICE):
+            stmt = insert(Review).values(rows[i : i + INSERT_SLICE])
+            stmt = stmt.on_conflict_do_nothing(index_elements=["id"]).returning(Review.id)
+            stored += len(db.execute(stmt).scalars().all())
         db.commit()
     return {"stored": stored, "ignored": len(body.reviews) - stored}

@@ -50,6 +50,18 @@ describe("sending answers", () => {
 });
 
 describe("fetching answers", () => {
+  it("does not lose an answer given while a fetched page is being written", async () => {
+    pages = { 0: { reviews: [fromServer("a", 1)], more: false } };
+    // The cursor is written in the same transaction as the page: answer right then, as a fast second tap would.
+    let given: Promise<unknown> | undefined;
+    db.meta.hook("creating", () => { given ??= r.answer(card, 3); });
+    await r.syncNow();
+    await given;
+    expect(r.reviews).toHaveLength(2);
+    expect(r.reviews.map((x) => x.id)).toContain("a");
+    expect(await db.reviews.count()).toBe(2);
+  });
+
   it("keeps the pages it got when a later page fails to arrive", async () => {
     pages = { 0: { reviews: [fromServer("a", 1), fromServer("b", 2)], more: true }, 2: "down" };
     await r.syncNow();
