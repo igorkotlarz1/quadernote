@@ -5,7 +5,7 @@ import type { Forms, Lesson } from "./types";
 
 export interface LlmCall {
   at: string;
-  purpose: "lesson" | "week";
+  purpose: "lesson" | "week" | "ocr";
   model: string;
   status: "ok" | "error" | "refusal";
   input_tokens: number;
@@ -34,8 +34,8 @@ export interface EntryFix {
 export interface VerbFix { id: string; pl: string | null; forms: Forms }
 export interface LessonFix { entries: EntryFix[]; verbs: VerbFix[]; call: LlmCall | null }
 
-/** POST JSON, and turn the server's {detail} into a readable error. */
-async function post<T>(path: string, body: unknown): Promise<T> {
+/** POST JSON, and turn the server's {detail} into a readable error. The error also carries the HTTP `status` and that `detail`. */
+export async function post<T>(path: string, body: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/llm/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -44,7 +44,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   }
   if (!res.ok) {
     const detail = await res.json().then((j) => j?.detail, () => null);
-    throw new Error(typeof detail === "string" ? detail : `Błąd serwera (${res.status})`);
+    throw Object.assign(new Error(typeof detail === "string" ? detail : `Błąd serwera (${res.status})`), { status: res.status, detail });
   }
   return res.json() as Promise<T>;
 }

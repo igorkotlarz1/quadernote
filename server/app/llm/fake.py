@@ -11,6 +11,14 @@ ACCENTS = {"perche": "perché", "citta": "città", "caffe'": "caffè", "piu": "p
 WORDS = {"il cane": "pies", "la casa": "dom", "grazie": "dziękuję", "il capibara": "kapibara"}
 VERBS = {"andare": ["vado", "vai", "va", "andiamo", "andate", "vanno"]}
 PEOPLE = ("io", "tu", "lui", "noi", "voi", "loro")
+# Every call that sends a photo gets this page back, whatever is on the photo.
+OCR_PAGE = {
+    "rows": [
+        {"it": "ciao", "pl": "cześć", "kind": "word", "confidence": "high"},
+        {"it": "buongiorno", "pl": "dzień dobry", "kind": "word", "confidence": "high"},
+        {"it": "andare a casa", "pl": None, "kind": "phrase", "confidence": "low"},
+    ]
+}
 
 
 def _regular(inf: str) -> list[str]:
@@ -66,9 +74,15 @@ def _week(_: dict[str, Any]) -> dict[str, Any]:
 
 class _Messages:
     def create(self, **params: Any) -> SimpleNamespace:
-        text = params["messages"][0]["content"]
-        data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
-        answer = _lesson(data) if "entries" in data and "week_start" not in data else _week(data)
+        content = params["messages"][0]["content"]
+        # The message is a plain string, or (with a photo) a list of blocks: image first, then text.
+        blocks = content if isinstance(content, list) else [{"type": "text", "text": content}]
+        text = "".join(b["text"] for b in blocks if b.get("type") == "text")
+        if any(b.get("type") == "image" for b in blocks):
+            answer = OCR_PAGE
+        else:
+            data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
+            answer = _lesson(data) if "entries" in data and "week_start" not in data else _week(data)
         return SimpleNamespace(
             model=params["model"],
             _request_id="req_fake",

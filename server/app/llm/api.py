@@ -1,5 +1,6 @@
-"""/api/llm: "Opracuj lekcję" and "Oceń tydzień" in one click, and the log of what they cost."""
+"""/api/llm: "Opracuj lekcję" and "Oceń tydzień" in one click, the log of what they cost, and notebook OCR."""
 
+import base64
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -11,12 +12,18 @@ from ..db import get_session
 from ..models import LlmCall
 from ..settings import settings
 from . import prompts
-from .client import LlmError, call, get_client
-from .schemas import LessonFix, WeekAssessment
+from .client import Image, LlmError, call, get_client
+from .schemas import LessonFix, OcrPage, WeekAssessment
 
 router = APIRouter(prefix="/api/llm")
 Db = Annotated[Session, Depends(get_session)]
 Client = Annotated[Any, Depends(get_client)]
+
+# /ocr (M6): the image types the API takes, how big the decoded photo may be, and how long one request may
+# last (reading a photo takes longer than a text call; the client's own default stays for the other calls).
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+OCR_TIMEOUT = 300.0
 
 
 def _need(client: Any) -> Any:
@@ -53,7 +60,11 @@ def status(db: Db, client: Client) -> dict[str, Any]:
     return {
         "enabled": client is not None,
         "fake": settings.llm_fake,
-        "models": {"lesson": settings.llm_lesson_model, "week": settings.llm_week_model},
+        "models": {
+            "lesson": settings.llm_lesson_model,
+            "week": settings.llm_week_model,
+            "ocr": settings.llm_ocr_model,
+        },
         "spent_usd": {
             "today": spent(now.strftime("%Y-%m-%d")),
             "month": spent(now.strftime("%Y-%m")),
@@ -120,3 +131,47 @@ def week(db: Db, client: Client, body: Annotated[dict[str, Any], Body()]) -> dic
         "model": last.model if last else settings.llm_week_model,
     }
     return {"assessment": assessment, "call": call_out(last) if last else None}
+
+
+@router.post("/ocr")
+def ocr(db: Db, client: Client, body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+    """Body: a photo of a notebook page as base64. Answer: the vocabulary written on it, as it is written."""
+    image = body.get("image")
+    if not (
+        isinstance(image, dict)
+        and isinstance(image.get("media_type"), str)
+        and isinstance(image.get("data"), str)
+    ):
+        raise HTTPException(422, 'Oczekiwano "image": {"media_type": ..., "data": <obraz w base64>}')
+    media_type, data = image["media_type"], image["data"]
+    if media_type not in IMAGE_TYPES:
+        raise HTTPException(422, f"Nieobsługiwany typ obrazu ({media_type}): użyj JPEG, PNG, WebP lub GIF")
+    if data.startswith("data:"):
+        raise HTTPException(422, 'Obraz ma być samym base64, bez nagłówka "data:"')
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except ValueError:  # binascii.Error is a ValueError too
+        raise HTTPException(422, "Obraz nie jest poprawnym base64") from None
+    if not raw:
+        raise HTTPException(422, "Obraz jest pusty")
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise HTTPException(
+            413, f"Obraz jest za duży (limit {MAX_IMAGE_BYTES // (1024 * 1024)} MB): zmniejsz zdjęcie"
+        )
+    try:
+        page = call(
+            _need(client),
+            db,
+            purpose="ocr",
+            model=settings.llm_ocr_model,
+            system=prompts.OCR_SYSTEM,
+            message=prompts.OCR_MESSAGE,
+            out=OcrPage,
+            effort="medium",
+            image=Image(media_type, data),
+            timeout=OCR_TIMEOUT,
+        )
+    except LlmError as e:
+        raise HTTPException(e.status_code, e.message) from e
+    last = db.scalars(select(LlmCall).order_by(LlmCall.id.desc()).limit(1)).first()
+    return {"rows": page.model_dump()["rows"], "call": call_out(last) if last else None}

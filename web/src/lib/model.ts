@@ -1,7 +1,7 @@
 import { conjugate, PERS } from "./conjugate";
 import { importAssessments } from "./level";
 import { clean, kindOf, nowIso, today, uid } from "./text";
-import type { Entry, Forms, Lesson, Person, State, Verb } from "./types";
+import type { Entry, Forms, Kind, Lesson, Person, State, Verb } from "./types";
 
 // `Record<string, any>` = "an object from outside (JSON) whose shape we do not trust yet".
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,8 +15,9 @@ export function newLesson(date?: string | null): Lesson {
   return { id: uid(), date: date || today(), title: "", source: "live", created_at: nowIso(), updated_at: nowIso(), entries: [], verbs: [] };
 }
 
-export function newEntry(it?: string | null, pl?: string | null, src?: "user" | "llm"): Entry {
-  return { id: uid(), it: it ?? null, pl: pl ?? null, kind: kindOf(it ?? null), kind_locked: false, pl_source: pl ? src || "user" : null, created_at: nowIso() };
+/** `kind` is passed only by a caller that knows better than the text does (M6: the OCR answer); the user can still change it. */
+export function newEntry(it?: string | null, pl?: string | null, src?: "user" | "llm", kind?: Kind): Entry {
+  return { id: uid(), it: it ?? null, pl: pl ?? null, kind: kind ?? kindOf(it ?? null), kind_locked: false, pl_source: pl ? src || "user" : null, created_at: nowIso() };
 }
 
 export function newVerb(inf: string): Verb {

@@ -63,6 +63,20 @@ class WeekAssessment(Strict):
     evidence: Evidence
 
 
+# ---- M6: a photo of a notebook page, transcribed as it is written (app/llm/api.py /ocr)
+
+
+class OcrRow(Strict):
+    it: str  # the Italian word or phrase exactly as written on the page
+    pl: str | None  # the Polish translation, only when it is written on the page too
+    kind: Literal["word", "phrase"]
+    confidence: Literal["high", "low"]  # low = hard to read or doubtful
+
+
+class OcrPage(Strict):
+    rows: list[OcrRow]
+
+
 def json_schema(model: type[BaseModel]) -> dict[str, Any]:
     """Pydantic's schema with every $ref written out in place and titles dropped: a plain, self-contained
     schema for output_config.format."""

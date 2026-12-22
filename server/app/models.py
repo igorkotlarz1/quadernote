@@ -123,7 +123,7 @@ class LlmCall(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     created_at: Mapped[str] = mapped_column(String(40), index=True)  # ISO time, UTC
-    purpose: Mapped[str] = mapped_column(String(16))  # "lesson" or "week"
+    purpose: Mapped[str] = mapped_column(String(16))  # "lesson", "week" or "ocr"
     model: Mapped[str] = mapped_column(String(48))  # the model that answered (may be a fallback)
     lesson_id: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16))  # ok / error / refusal
