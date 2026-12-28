@@ -80,7 +80,7 @@ def test_rejects_bad_rating(client):
 
 
 def test_a_full_page_in_one_request_is_stored(client):
-    # PAGE rows in one multi-row INSERT: more bound parameters than SQLite's default limit would be a failure here
+    # PAGE rows in one multi-row INSERT: more bound parameters than SQLite's default limit would fail here
     r = client.post("/api/reviews", json={"reviews": [review(f"r{i}") for i in range(PAGE)]})
     assert r.status_code == 200, r.text
     assert r.json() == {"stored": PAGE, "ignored": 0}
